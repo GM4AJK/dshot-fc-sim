@@ -8,13 +8,21 @@
 #include "build_config.h"
 #include <stdint.h>
 
-/* ── DSHOT300 timing @ 170 MHz ───────────────────────────────────────────── */
+/* ── DSHOT timing @ 170 MHz (default: DSHOT600; define DSHOT300 to override) */
+#ifdef DSHOT300
 #define DSHOT_ARR                565U   /* period  = 566 counts = 3.329 µs   */
-#define DSHOT_CCR_1              425U   /* '1' bit = 2.500 µs high            */
-#define DSHOT_CCR_0              213U   /* '0' bit = 1.253 µs high            */
-#define DSHOT_BUF_LEN            17U    /* 16 bits + 1 trailing zero          */
+#define DSHOT_CCR_1              424U   /* '1' bit = 2.494 µs high            */
+#define DSHOT_CCR_0              212U   /* '0' bit = 1.247 µs high            */
 #define DSHOT_BIT_PERIOD_CYCLES  566U   /* ARR+1 counts                       */
-#define DSHOT_THRESHOLD_CYCLES   319U   /* midpoint between CCR_0 and CCR_1   */
+#define DSHOT_THRESHOLD_CYCLES   318U   /* midpoint between CCR_0 and CCR_1   */
+#else /* DSHOT600 */
+#define DSHOT_ARR                282U   /* period  = 283 counts = 1.665 µs   */
+#define DSHOT_CCR_1              212U   /* '1' bit = 1.247 µs high            */
+#define DSHOT_CCR_0              106U   /* '0' bit = 0.624 µs high            */
+#define DSHOT_BIT_PERIOD_CYCLES  283U   /* ARR+1 counts                       */
+#define DSHOT_THRESHOLD_CYCLES   159U   /* midpoint between CCR_0 and CCR_1   */
+#endif
+#define DSHOT_BUF_LEN            17U    /* 16 bits + 1 trailing zero (both)   */
 
 /* ── GCR (bidirectional response) timing @ 170 MHz ──────────────────────── */
 /*
@@ -33,13 +41,12 @@
 #define GCR_RESPONSE_DELAY_CYCLES 5100U /* ESC waits 30 µs after frame end    */
 
 /*
- * FC sampling offset from t_DMA (DMA-complete timestamp):
- *   frame_end  ≈ t_DMA + 353 cycles  (worst case: last bit = '0')
- *   ESC starts ≈ frame_end + 5100
- *   first mid-sample = ESC_start + GCR_BIT_CYCLES/2
- *   → t_DMA + 353 + 5100 + 226 = t_DMA + 5679
+ * t_DMA is captured just after UEV16 (trailing-zero DMA write), which is
+ * frame_end_offset = (ARR+1 - last_ccr) cycles AFTER the last bit's falling
+ * edge.  ESC response starts at: t_DMA - frame_end_offset + GCR_RESPONSE_DELAY.
+ * (GCR_FC_SAMPLE_OFFSET retained for reference only; not used by current code.)
  */
-#define GCR_FC_SAMPLE_OFFSET     5679U
+#define GCR_FC_SAMPLE_OFFSET     5679U   /* legacy — not used */
 
 /* ── Public API ──────────────────────────────────────────────────────────── */
 

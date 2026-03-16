@@ -123,6 +123,7 @@ static void send_gcr_response(uint16_t erpm_raw)
 
     /* Bit-bang 20 GCR bits, MSB first. Inverted: '0'→HIGH, '1'→LOW. */
     __disable_irq();
+    debug_ping_high();   /* PA5 HIGH = ESC actively transmitting GCR */
     uint32_t t0 = DWT->CYCCNT;
     for (int i = 0; i < 20; i++)
     {
@@ -138,6 +139,7 @@ static void send_gcr_response(uint16_t erpm_raw)
 
     /* Return line LOW (idle) before releasing. */
     GPIOA->BSRR = (uint32_t)GPIO_PIN_8 << 16U;
+    debug_ping_low();    /* PA5 LOW = GCR transmission complete */
     __enable_irq();
 
     /* Switch back to floating input for next DSHOT frame. */

@@ -73,11 +73,8 @@ void app_loop(void)
         if (g_armed)
         {
             uint16_t raw = dshot_send_receive(g_throttle);
-            if (raw != 0xFFFFU)
-            {
-                uint32_t period_us = dshot_decode_erpm_period(raw);
-                g_last_erpm = period_us ? (60000000UL / period_us) : 0UL;
-            }
+            /* DEBUG: expose raw GCR result — 0xFFFF=timeout, else 16-bit decoded value */
+            g_last_erpm = raw;
         }
         else
         {

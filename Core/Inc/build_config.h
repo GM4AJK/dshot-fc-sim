@@ -10,7 +10,7 @@
 #ifndef BUILD_CONFIG_H
 #define BUILD_CONFIG_H
 
-#define BOARD_ESC
+#define BOARD_FC
 /* #define BOARD_ESC */
 
 #if defined(BOARD_FC) && defined(BOARD_ESC)

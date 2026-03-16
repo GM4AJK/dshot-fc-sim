@@ -43,6 +43,18 @@ void setup_init(void)
     DWT->CYCCNT       = 0U;
     DWT->CTRL        |= DWT_CTRL_CYCCNTENA_Msk;
 
+    /* ── Debug timing pin PB4 (both roles) ──────────────────────────────── */
+    {
+        __HAL_RCC_GPIOB_CLK_ENABLE();
+        GPIO_InitTypeDef gpio_dbg = {0};
+        gpio_dbg.Pin   = DEBUG_PING_PIN;
+        gpio_dbg.Mode  = GPIO_MODE_OUTPUT_PP;
+        gpio_dbg.Pull  = GPIO_NOPULL;
+        gpio_dbg.Speed = GPIO_SPEED_FREQ_HIGH;
+        HAL_GPIO_Init(DEBUG_PING_PORT, &gpio_dbg);
+        debug_ping_low();
+    }
+
 #ifdef BOARD_FC
     /* ── Enable peripheral clocks ──────────────────────────────────────── */
     __HAL_RCC_TIM1_CLK_ENABLE();

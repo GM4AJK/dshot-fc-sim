@@ -23,6 +23,14 @@ void usb_cmd_init(void)
     memset(cmd_buf, 0, sizeof(cmd_buf));
 }
 
+static inline void bin2hex(uint8_t in, uint8_t *outh, uint8_t *outl)
+{
+      uint8_t h = (in >> 4) & 0x0F;
+      uint8_t l =  in       & 0x0F;
+      *outh = h < 10 ? '0' + h : 'A' + h - 10;
+      *outl = l < 10 ? '0' + l : 'A' + l - 10;
+}
+
 static void dispatch(const char *line)
 {
     if (line[0] == 'T' || line[0] == 't')
@@ -54,7 +62,11 @@ static void dispatch(const char *line)
         g_stream_erpm = 0U;
         printf("OK STREAM OFF\r\n");
     }
-    else printf("ERR unknown cmd\r\n");
+    else {
+    	uint8_t h, l;
+    	bin2hex(line[0], &h, &l);
+    	printf("ERR unknown cmd 0x%c%c\r\n", h, l);
+    }
 }
 
 void usb_cmd_process(void)

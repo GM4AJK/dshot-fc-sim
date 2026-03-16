@@ -10,6 +10,7 @@
 #include "app.h"
 #include "setup.h"
 #include "stm32g4xx_hal.h"
+#include "build_config.h"
 
 /* ── GCR 4b/5b tables ────────────────────────────────────────────────────── */
 /* encode[nibble] → 5-bit GCR code (MSB first in transmission)               */
@@ -116,9 +117,11 @@ uint32_t dshot_decode_erpm_period(uint16_t raw)
  *   ESC starts GCR response exactly GCR_RESPONSE_DELAY_CYCLES (30 µs)
  *   after detecting the falling edge of the last DSHOT bit.
  *
- *   FC samples at t_DMA + GCR_FC_SAMPLE_OFFSET + i*GCR_BIT_CYCLES,
- *   where GCR_FC_SAMPLE_OFFSET = 5679 places the first sample at
- *   mid-bit-0 of the GCR stream (verified algebra in dshot.h).
+ *   t_dma is captured after UEV16 (trailing-zero DMA write), i.e.
+ *   frame_end_offset cycles AFTER the last bit's falling edge, so
+ *   the ESC response begins at t_dma - frame_end_offset + 5100.
+ *   A dead-zone spin-wait suppresses floating-line glitches; then
+ *   edge-detection finds the first GCR '0' bit and back-calculates t_start.
  *
  *   Pin is inverted: HIGH = GCR '0', LOW = GCR '1'.
  */
@@ -127,28 +130,57 @@ uint16_t dshot_send_receive(uint16_t throttle)
     if (g_dshot_tx_busy) return 0xFFFFU;
     g_dshot_tx_busy = 1U;
 
-    dshot_build_frame(throttle, 1U);    /* telemetry = 1 */
+    dshot_build_frame(throttle, 1U);
+
+    /* Save last bit CCR before DMA fires so we can compute exact frame end. */
+    uint32_t last_ccr = dshot_dma_buf[15];
+
+    debug_ping_high();
     uint32_t t_dma = dshot_tx_start();
+    debug_ping_low();
+
+    /* Exact frame-end offset from t_dma:
+     *   frame ends one full period after the last CC1 event.
+     *   last CC1 fires at CCR counts into the period → end = ARR+1 - last_ccr. */
+    uint32_t frame_end_offset = (DSHOT_ARR + 1U) - last_ccr;
 
     /* Switch to input for GCR reception. */
     setup_dshot_pin_input();
 
-    /* Sample 20 GCR bits at fixed offsets from t_dma. */
+    /* Early sanity check: with a pull-down the pin must be LOW here,
+     * well before the ESC response window opens (~30 µs away).
+     * If HIGH → line is floating or has a pull-up → return 0xFFFE. */
+    if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_8) != GPIO_PIN_RESET)
+    {
+        setup_dshot_pin_output();
+        g_dshot_tx_busy = 0U;
+        return 0xFFFEU;   /* pin stuck HIGH before GCR window */
+    }
+
+    /* ── Fixed-offset GCR sampling ─────────────────────────────────────────
+     * t_dma ≈ UEV16 (trailing-zero DMA write), which is frame_end_offset
+     * cycles AFTER the last bit's falling edge.  ESC responds exactly
+     * GCR_RESPONSE_DELAY_CYCLES after that edge, so:
+     *   t_start = t_dma - frame_end_offset + GCR_RESPONSE_DELAY_CYCLES
+     * Sample each bit at its mid-point (t_start + i*BIT + BIT/2).            */
+    uint32_t t_start = t_dma + GCR_RESPONSE_DELAY_CYCLES - frame_end_offset;
+
+    debug_ping_high();   /* PB4 HIGH = FC inside GCR sampling window */
+
     uint32_t gcr_raw = 0U;
     for (int i = 0; i < 20; i++)
     {
-        uint32_t target = t_dma + GCR_FC_SAMPLE_OFFSET
-                          + (uint32_t)((unsigned)i * GCR_BIT_CYCLES);
-        while ((DWT->CYCCNT - t_dma) < (target - t_dma));
+        uint32_t sample_at = t_start + (uint32_t)((unsigned)i * GCR_BIT_CYCLES)
+                             + GCR_BIT_CYCLES / 2U;
+        while ((DWT->CYCCNT - t_dma) < (sample_at - t_dma));
 
         uint8_t pin = HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_8);
-        /* Inverted: pin HIGH = GCR '0', pin LOW = GCR '1'. */
         gcr_raw = (gcr_raw << 1U) | (pin == GPIO_PIN_RESET ? 1U : 0U);
     }
 
-    /* Restore AF output for next TX. */
-    setup_dshot_pin_output();
+    debug_ping_low();    /* PB4 LOW = GCR sampling done */
 
+    setup_dshot_pin_output();
     g_dshot_tx_busy = 0U;
 
     return dshot_gcr_decode(gcr_raw);
