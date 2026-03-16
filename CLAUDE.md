@@ -157,25 +157,33 @@ Python scripts in `scripts/` drive automated test scenarios (ramp-up, step respo
 
 ## Development Phases
 
-| Phase | Description |
-|-------|-------------|
-| 1 | DSHOT300 transmit only — send fixed throttle frames at 8 kHz, verify waveform on scope |
-| 2 | PC control — USB serial command parser sets throttle value live |
-| 3 | Bidirectional RX — pin direction switching, GCR capture and decode, eRPM reporting |
-| 4 | Scripted scenarios — Python ramp/step scripts driving throttle and logging eRPM |
-| 5 | DSHOT150 / DSHOT600 variant support |
+| Phase | Status | Description |
+|-------|--------|-------------|
+| 1 | **DONE** | DSHOT300 transmit — 17-element DMA buffer via TIM1 CH1 (PA8, AF6). Verified on scope: correct 1.25 µs / 2.5 µs pulses, full throttle range 0–2047 |
+| 2 | **DONE** | PC control — ASCII command parser over LPUART1 (ST-LINK VCP). T/D/R/S/X commands working. Reads RDR directly to avoid HAL state issues |
+| 3 | **NEXT** | Bidirectional RX — switch PA8 to input ~25 µs after last TX bit, capture GCR stream via input capture + DMA, decode 4b/5b → 16-bit eRPM, report over serial |
+| 4 | | Scripted scenarios — Python ramp/step scripts driving throttle and logging eRPM to CSV |
+| 5 | | DSHOT150 / DSHOT600 variant support |
+
+### Phase 3 plan
+- Use a one-shot timer (e.g. TIM2) to fire an interrupt ~25 µs after the last DSHOT TX bit, at which point PA8 is switched to input
+- Configure a second timer in input capture mode with DMA to timestamp all edges of the GCR stream
+- GCR bit period = 1 / (300 kHz × 5/4) = 2.67 µs; capture 21 edges (20-bit stream + 1 idle)
+- Decode edge deltas → bit stream → 4× 5-bit GCR codes → 4× 4-bit nibbles → 16-bit eRPM value
+- Switch PA8 back to AF output before the next TX frame
 
 ---
 
 ## Key Register Areas
 
-Exact peripherals depend on the chosen Nucleo-32 MCU — update this section once the board is confirmed.
+Board confirmed: **STM32 Nucleo-G431KB**, 170 MHz.
 
-- **Timer (TX):** one advanced or general-purpose timer with DMA request, PWM output mode, 17-element DMA buffer
-- **Timer (RX):** input capture with DMA for GCR edge timing
-- **GPIO:** single pin, AF for timer output; switched to input for RX window
-- **USB FS / UART:** PC communication (USB CDC preferred; UART via ST-LINK UART as fallback)
-- **DMA:** two channels — one for DSHOT TX CCR writes, one for input capture timestamps
+- **Timer (TX):** TIM1 CH1, PA8 AF6, PWM mode, 17-element DMA buffer (DMA1 Ch2, TIM1_CH1 request). ARR=565, CCR1=425/'1', CCR0=213/'0'
+- **Timer (RX direction switch):** one-shot timer TBD — fires ~25 µs after TX frame end to switch PA8 to input
+- **Timer (RX capture):** input capture timer TBD — edge timestamps via DMA for GCR decode
+- **GPIO:** PA8 — AF6 (TIM1 CH1) for TX, floating input for RX window
+- **UART:** LPUART1 via ST-LINK VCP (BSP COM1, `hcom_uart[0]`). RDR read directly for RX polling
+- **DMA:** DMA1 Ch2 for DSHOT TX CCR writes; second channel TBD for RX input capture
 
 ---
 
