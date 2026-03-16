@@ -1,24 +1,16 @@
 /*
- * usb_cmd.h — USB/UART serial command parser public API.
- *
- * Commands (ASCII, terminated with '\n' or '\r\n'):
- *   T <0-2047>  Set throttle value
- *   D <0|1>     Disarm (0) / arm (1)
- *   R           Print last received eRPM
- *   S           Start streaming eRPM (10 Hz)
- *   X           Stop streaming eRPM
+ * usb_cmd.h — USB/UART serial command parser (FC role only).
  */
 
 #ifndef USB_CMD_H
 #define USB_CMD_H
 
-/* Initialise command parser state. Call once from app_init(). */
-void usb_cmd_init(void);
+#include "build_config.h"
 
-/*
- * Poll for an incoming byte and process it. Non-blocking.
- * Call repeatedly from app_loop().
- */
+#ifdef BOARD_FC
+
+void usb_cmd_init(void);
 void usb_cmd_process(void);
 
+#endif /* BOARD_FC */
 #endif /* USB_CMD_H */
